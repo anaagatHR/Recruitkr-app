@@ -25,7 +25,10 @@ const keyExtractor = (item) => item._id;
 
 const CATEGORIES = ["All", "IT", "Healthcare", "Banking", "Retail", "Manufacturing", "Logistics"];
 
+// `key: null` is the reset chip — no jobType goes to the API, so every job
+// comes back. It leads the row so the way out of a filter is always visible.
 const QUICK_FILTERS = [
+  { key: null, label: "All", icon: "apps-outline" },
   { key: "remote", label: "Remote", icon: "home-outline" },
   { key: "internship", label: "Internship", icon: "school-outline" },
   { key: "freelance", label: "Freelance", icon: "laptop-outline" },
@@ -244,8 +247,8 @@ export default function JobListScreen({ navigation }) {
             const active = quickFilter === q.key;
             return (
               <TouchableOpacity
-                key={q.key}
-                onPress={() => setQuickFilter(active ? null : q.key)}
+                key={q.key ?? "all"}
+                onPress={() => setQuickFilter(q.key)}
                 style={[styles.quickChip, active && styles.quickChipActive]}
               >
                 <Ionicons name={q.icon} size={15} color={active ? colors.white : colors.primary} />

@@ -3,7 +3,7 @@ import { View, Text, StyleSheet } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { spacing, radius } from "../theme/colors";
 import { useTheme } from "../context/ThemeContext";
-import { STAGES, REJECTED, stageIndex, stageColor, tintBg } from "../utils/applicationStages";
+import { STAGES, REJECTED, stageIndex, tintBg } from "../utils/applicationStages";
 
 /**
  * Horizontal progress tracker for one application.
@@ -18,7 +18,9 @@ export default function ApplicationTimeline({ status = "applied", compact = fals
 
   const rejected = status === REJECTED.key;
   const current = stageIndex(status);
-  const active = stageColor(status, colors);
+  // Progress reads green the whole way along, so "how far have I got" is one
+  // glance. Rejected is the exception and turns the pipeline red.
+  const active = rejected ? colors.danger : colors.success;
 
   return (
     <View>
@@ -27,8 +29,12 @@ export default function ApplicationTimeline({ status = "applied", compact = fals
           // When rejected, the pipeline stops at "Applied" and turns red.
           const done = rejected ? i === 0 : i <= current;
           const isCurrent = !rejected && i === current;
-          const dotColor = rejected && i === 0 ? colors.danger : done ? active : colors.border;
-          const icon = rejected && i === 0 ? REJECTED.icon : stage.icon;
+          const dotColor = done ? active : colors.border;
+          // Stages already passed collapse to a checkmark; the stage you are
+          // actually on keeps its own icon so it still reads as "you are here".
+          let icon = stage.icon;
+          if (rejected && i === 0) icon = REJECTED.icon;
+          else if (done && !isCurrent) icon = "checkmark";
 
           return (
             <React.Fragment key={stage.key}>

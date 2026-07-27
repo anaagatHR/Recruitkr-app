@@ -54,7 +54,7 @@ export default function SearchCard({ query, onChangeText, onSearch, stats = [] }
             end={{ x: 1, y: 1 }}
             style={styles.searchBtn}
           >
-            <Ionicons name="arrow-forward" size={20} color="#FFFFFF" />
+            <Ionicons name="arrow-forward" size={20} color={colors.white} />
           </LinearGradient>
         </Pressable>
       </View>

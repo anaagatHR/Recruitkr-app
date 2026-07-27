@@ -35,7 +35,7 @@ export default function GradientButton({ title, onPress, icon = "arrow-forward",
           style={styles.grad}
         >
           <Text style={styles.text}>{title}</Text>
-          <Ionicons name={icon} size={18} color="#FFFFFF" />
+          <Ionicons name={icon} size={18} color={colors.white} />
         </LinearGradient>
       </Pressable>
     </Animated.View>
@@ -54,5 +54,5 @@ const makeStyles = (colors, isDark) =>
       paddingHorizontal: spacing.xl,
       borderRadius: radius.pill,
     },
-    text: { color: "#FFFFFF", fontWeight: "800", fontSize: 15 },
+    text: { color: colors.white, fontWeight: "800", fontSize: 15 },
   });

@@ -40,7 +40,7 @@ export default function BackToTop({ visible, onPress }) {
         accessibilityRole="button"
         accessibilityLabel="Back to top"
       >
-        <Ionicons name="arrow-up" size={22} color="#FFFFFF" />
+        <Ionicons name="arrow-up" size={22} color={colors.white} />
       </Pressable>
     </Animated.View>
   );

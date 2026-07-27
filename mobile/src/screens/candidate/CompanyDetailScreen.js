@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } fr
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import JobCard from "../../components/JobCard";
+import VerifiedBadge from "../../components/VerifiedBadge";
+import { isVerified } from "../../utils/verified";
 import { Loading, EmptyState, ErrorState } from "../../components/Common";
 import { companiesApi } from "../../api";
 import { useTheme } from "../../context/ThemeContext";
@@ -39,6 +41,9 @@ export default function CompanyDetailScreen({ route, navigation }) {
         <Text style={styles.logoText}>{(name || "?").charAt(0).toUpperCase()}</Text>
       </View>
       <Text style={styles.name}>{name}</Text>
+      {isVerified({ name }) ? (
+        <VerifiedBadge size="md" style={{ marginTop: spacing.sm, alignSelf: "center" }} />
+      ) : null}
       <Text style={styles.sub}>{jobs.length} open position{jobs.length !== 1 ? "s" : ""}</Text>
     </View>
   );
@@ -46,7 +51,7 @@ export default function CompanyDetailScreen({ route, navigation }) {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.topBar}>
-        <TouchableOpacity onPress={() => navigation.goBack()}>
+        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button" accessibilityLabel="Go back">
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
         <Text style={styles.topTitle} numberOfLines={1}>Company</Text>

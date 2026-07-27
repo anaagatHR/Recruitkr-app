@@ -1,7 +1,8 @@
 import React, { useEffect } from "react";
 import { StatusBar } from "react-native";
 import { SafeAreaProvider } from "react-native-safe-area-context";
-import { NavigationContainer, DefaultTheme, DarkTheme } from "@react-navigation/native";
+import { NavigationContainer, DefaultTheme, DarkTheme, useNavigationContainerRef } from "@react-navigation/native";
+import { formatDocumentTitle, setMetaDescription } from "./src/navigation/screenMeta";
 import { AuthProvider } from "./src/context/AuthContext";
 import { LanguageProvider } from "./src/i18n/LanguageContext";
 import { SavedJobsProvider } from "./src/context/SavedJobsContext";
@@ -23,9 +24,14 @@ installWebAlert();
 // Inner component so it can read the current theme via the hook.
 function ThemedApp() {
   const { colors, isDark } = useTheme();
+  const navRef = useNavigationContainerRef();
 
   // Ask for notification permission once at startup (best-effort).
   useEffect(() => { ensureNotifPermission(); }, []);
+
+  // Keep the <meta name="description"> in step with the active route on web.
+  // (React Navigation's documentTitle handles <title>, but not meta tags.)
+  const syncMeta = () => setMetaDescription(navRef.getCurrentRoute()?.name);
 
   // Make React Navigation's container background match the theme
   // (prevents a white flash between screens in dark mode).
@@ -42,7 +48,13 @@ function ThemedApp() {
   };
 
   return (
-    <NavigationContainer theme={navTheme}>
+    <NavigationContainer
+      ref={navRef}
+      theme={navTheme}
+      documentTitle={{ formatter: formatDocumentTitle }}
+      onReady={syncMeta}
+      onStateChange={syncMeta}
+    >
       <StatusBar
         barStyle={isDark ? "light-content" : "dark-content"}
         backgroundColor={colors.surface}

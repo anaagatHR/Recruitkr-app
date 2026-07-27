@@ -5,22 +5,28 @@ import {
   StyleSheet,
   Image,
   TouchableOpacity,
+  Pressable,
   ScrollView,
-  ActivityIndicator,
   Animated,
   Easing,
   Platform,
 } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { LinearGradient } from "expo-linear-gradient";
 import { Ionicons } from "@expo/vector-icons";
 import Button from "../../components/Button";
 import JobCard from "../../components/JobCard";
+import JobCardSkeleton from "../../components/JobCardSkeleton";
+import Testimonials from "../../components/landing/Testimonials";
+import FAQ from "../../components/landing/FAQ";
+import { isVerified } from "../../utils/verified";
 import HeroBackground from "../../components/landing/HeroBackground";
 import GradientButton from "../../components/landing/GradientButton";
 import Badge from "../../components/landing/Badge";
 import QuickFilters from "../../components/landing/QuickFilters";
 import SearchCard from "../../components/landing/SearchCard";
 import StepTracker from "../../components/landing/StepTracker";
+import ContactSheet from "../../components/landing/ContactSheet";
 import Footer from "../../components/landing/Footer";
 import BackToTop from "../../components/landing/BackToTop";
 import { useLang } from "../../i18n/LanguageContext";
@@ -56,6 +62,21 @@ const STATS = [
   { value: "500+", label: "Active jobs", icon: "briefcase" },
   { value: "200+", label: "Companies", icon: "business" },
   { value: "10K+", label: "Candidates", icon: "people" },
+];
+
+// Fixed brand gradient (blue → green) — reads the same in light and dark.
+const CTA_GRADIENT = ["#3d6bae", "#7cbf52"];
+
+// Fallback cards used ONLY in development (__DEV__) when the API returns nothing —
+// e.g. the free server is cold. Lets the layout/filters be tested without a live
+// backend. Production users never see these; they get the real "waking up" note.
+const MOCK_JOBS = [
+  { _id: "mock1", title: "Frontend Developer", company: "TechNova", location: "Jaipur", jobType: "full-time", category: "IT", salaryMin: 600000, salaryMax: 900000, skills: ["React", "JavaScript"], createdAt: new Date().toISOString() },
+  { _id: "mock2", title: "Data Entry Executive", company: "InfoDesk", location: "Remote", jobType: "remote", category: "IT", salaryMin: 240000, salaryMax: 300000, skills: ["Excel", "Typing"], createdAt: new Date().toISOString() },
+  { _id: "mock3", title: "Marketing Intern", company: "BrandLoop", location: "Delhi", jobType: "internship", category: "Marketing", salaryMin: 120000, salaryMax: 180000, skills: ["Social Media"], createdAt: new Date().toISOString() },
+  { _id: "mock4", title: "UI/UX Designer", company: "PixelForge", location: "Bengaluru", jobType: "freelance", category: "Design", salaryMin: 500000, salaryMax: 800000, skills: ["Figma"], createdAt: new Date().toISOString() },
+  { _id: "mock5", title: "Delivery Partner", company: "QuickShip", location: "Mumbai", jobType: "part-time", category: "Logistics", salaryMin: 180000, salaryMax: 240000, skills: ["Driving"], createdAt: new Date().toISOString() },
+  { _id: "mock6", title: "Backend Engineer", company: "CloudCore", location: "Pune", jobType: "full-time", category: "IT", salaryMin: 900000, salaryMax: 1400000, skills: ["Node.js", "MongoDB"], createdAt: new Date().toISOString() },
 ];
 
 /* Auto-sliding row.
@@ -125,6 +146,26 @@ function Marquee({ children, speed = 40 }) {
   );
 }
 
+// White pill button for the gradient CTA — high contrast, with press-scale.
+function CtaButton({ title, onPress, styles }) {
+  const scale = useRef(new Animated.Value(1)).current;
+  const to = (v) => { if (isWeb) return; Animated.spring(scale, { toValue: v, useNativeDriver: true, speed: 40, bounciness: 6 }).start(); };
+  return (
+    <Animated.View style={{ transform: [{ scale }], marginTop: spacing.lg, alignSelf: "stretch" }}>
+      <Pressable
+        onPress={onPress}
+        onPressIn={() => to(0.97)}
+        onPressOut={() => to(1)}
+        style={styles.ctaBtn}
+        accessibilityRole="button"
+        accessibilityLabel={title}
+      >
+        <Text style={styles.ctaBtnText}>{title}</Text>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 export default function WelcomeScreen({ navigation }) {
   const { t } = useLang();
   const { colors, isDark, toggleTheme } = useTheme();
@@ -133,6 +174,7 @@ export default function WelcomeScreen({ navigation }) {
   const [jobs, setJobs] = useState([]);
   const [companies, setCompanies] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false); // fetch failed (usually cold start)
 
   // Hero controls: quick-filter chips + search box filter the Latest jobs list.
   const [quickFilter, setQuickFilter] = useState(null);
@@ -151,19 +193,60 @@ export default function WelcomeScreen({ navigation }) {
     []
   );
 
+  // "Explore jobs" / "See all" scroll down to the Latest Jobs section instead of
+  // bouncing to signup — there is no public job-list screen before login, and
+  // the jobs are already shown right here. The section records its own Y offset.
+  const latestJobsY = useRef(0);
+  // Bottom CTA fades + scales up the first time it scrolls into view.
+  const ctaY = useRef(0);
+  const ctaShown = useRef(false);
+  const ctaAnim = useRef(new Animated.Value(0)).current;
+  const revealCta = useCallback(() => {
+    if (ctaShown.current) return;
+    ctaShown.current = true;
+    if (isWeb || reduced) { ctaAnim.setValue(1); return; }
+    Animated.spring(ctaAnim, { toValue: 1, useNativeDriver: true, friction: 7, tension: 60 }).start();
+  }, [ctaAnim, reduced]);
+  // Brief glow/scale pulse on the "Latest jobs" heading after we scroll to it.
+  const headingPulse = useRef(new Animated.Value(0)).current;
+  const scrollToLatestJobs = useCallback(() => {
+    scrollRef.current?.scrollTo({ y: Math.max(0, latestJobsY.current - 12), animated: true });
+    headingPulse.setValue(0);
+    Animated.sequence([
+      Animated.timing(headingPulse, { toValue: 1, duration: 300, useNativeDriver: false }),
+      Animated.timing(headingPulse, { toValue: 0, duration: 700, useNativeDriver: false }),
+    ]).start();
+  }, [headingPulse]);
+
+  // Companies don't depend on the filter — fetch them once.
   useEffect(() => {
     let alive = true;
+    companiesApi
+      .list()
+      .then((cRes) => alive && setCompanies((cRes?.companies || []).slice(0, 12)))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // Jobs are re-fetched whenever the chip changes, so the filter runs against
+  // the whole database rather than the 12 newest rows we happen to be holding.
+  // Filtering client-side made rarer types (remote, freelance) look broken:
+  // they exist, but none of them were recent enough to be in that slice.
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
     (async () => {
       try {
-        const [jRes, cRes] = await Promise.all([
-          jobsApi.list({ sort: "newest", limit: 12 }),
-          companiesApi.list().catch(() => ({ companies: [] })),
-        ]);
-        if (!alive) return;
-        setJobs((jRes?.jobs || []).slice(0, 12));
-        setCompanies((cRes?.companies || []).slice(0, 12));
+        const params = { sort: "newest", limit: 12 };
+        if (quickFilter) params.jobType = quickFilter;
+        const jRes = await jobsApi.list(params);
+        if (alive) { setJobs((jRes?.jobs || []).slice(0, 12)); setError(false); }
       } catch {
-        // Free server may be waking up — landing still looks complete without data.
+        // Free server may be waking up — flag it so we can show a clear note (and
+        // fall back to mock cards in dev). The landing still looks complete.
+        if (alive) { setJobs([]); setError(true); }
       } finally {
         if (alive) setLoading(false);
       }
@@ -171,7 +254,7 @@ export default function WelcomeScreen({ navigation }) {
     return () => {
       alive = false;
     };
-  }, []);
+  }, [quickFilter]);
 
   useEffect(() => {
     if (reduced || isWeb) {
@@ -181,22 +264,52 @@ export default function WelcomeScreen({ navigation }) {
     Animated.timing(heroIn, { toValue: 1, duration: 600, useNativeDriver: true }).start();
   }, [reduced, heroIn]);
 
-  // Latest jobs filtered by the active chip + submitted search text.
+  // Web / reduced-motion get no scroll-in animation — show the CTA up front so
+  // it's never stuck invisible if the user doesn't scroll.
+  useEffect(() => { if (isWeb || reduced) revealCta(); }, [revealCta]);
+
+  // Real API jobs when we have them; in development fall back to mock cards
+  // (filtered locally by the active chip) so the layout is testable offline.
+  const baseJobs = useMemo(() => {
+    if (jobs.length) return jobs;
+    if (__DEV__) return quickFilter ? MOCK_JOBS.filter((j) => j.jobType === quickFilter) : MOCK_JOBS;
+    return [];
+  }, [jobs, quickFilter]);
+
+  // The chip filter is applied server-side (see the fetch effect above), so all
+  // that is left here is the free-text search over what came back.
   const filteredJobs = useMemo(() => {
     const q = submittedQuery.trim().toLowerCase();
-    return jobs.filter((j) => {
-      const typeOk = !quickFilter || j.jobType === quickFilter;
-      const textOk =
-        !q ||
+    if (!q) return baseJobs;
+    return baseJobs.filter(
+      (j) =>
         (j.title || "").toLowerCase().includes(q) ||
         (j.company || "").toLowerCase().includes(q) ||
-        (j.skills || []).join(" ").toLowerCase().includes(q);
-      return typeOk && textOk;
-    });
-  }, [jobs, quickFilter, submittedQuery]);
+        (j.skills || []).join(" ").toLowerCase().includes(q)
+    );
+  }, [baseJobs, submittedQuery]);
+
+  // The "Trusted by" carousel must never be empty — otherwise the whole section
+  // vanishes when the companies API is cold. Prefer the real companies list;
+  // fall back to the unique companies from the jobs we already have (real when
+  // live, mock in dev); and as a last resort a small curated set of names.
+  const displayCompanies = useMemo(() => {
+    if (companies.length) return companies;
+    const seen = new Set();
+    const fromJobs = [];
+    for (const j of baseJobs) {
+      const nm = j.company;
+      if (nm && !seen.has(nm)) { seen.add(nm); fromJobs.push({ name: nm }); }
+    }
+    if (fromJobs.length) return fromJobs;
+    return ["TechNova", "InfoDesk", "BrandLoop", "PixelForge", "CloudCore", "QuickShip"].map((name) => ({ name }));
+  }, [companies, baseJobs]);
 
   const goRegister = useCallback(() => navigation.navigate("Register"), [navigation]);
   const goLogin = useCallback(() => navigation.navigate("Login"), [navigation]);
+
+  // "Talk to us" opens a contact sheet (tappable email/phone) rather than login.
+  const [showContact, setShowContact] = useState(false);
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -205,17 +318,25 @@ export default function WelcomeScreen({ navigation }) {
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scroll}
         scrollEventThrottle={16}
-        onScroll={(e) => setShowTop(e.nativeEvent.contentOffset.y > 500)}
+        onScroll={(e) => {
+          const { contentOffset, layoutMeasurement } = e.nativeEvent;
+          setShowTop(contentOffset.y > 500);
+          // Reveal the CTA once its top enters the lower part of the viewport.
+          if (contentOffset.y + layoutMeasurement.height > ctaY.current + 60) revealCta();
+        }}
       >
         {/* Top bar: logo + theme toggle + login */}
         <View style={styles.topBar}>
           <Image source={require("../../assets/logo.png")} style={styles.logo} resizeMode="contain" />
           <View style={styles.topRight}>
-            <TouchableOpacity onPress={toggleTheme} style={styles.iconBtn} accessibilityLabel="Toggle theme">
+            <TouchableOpacity onPress={toggleTheme} style={styles.iconBtn} accessibilityRole="button" accessibilityLabel={isDark ? "Switch to light theme" : "Switch to dark theme"}>
               <Ionicons name={isDark ? "sunny" : "moon"} size={20} color={colors.primary} />
             </TouchableOpacity>
-            <TouchableOpacity onPress={goLogin} style={styles.loginLink}>
+            <TouchableOpacity onPress={goLogin} style={styles.loginLink} accessibilityRole="button" accessibilityLabel="Log in">
               <Text style={styles.loginLinkText}>Log in</Text>
+            </TouchableOpacity>
+            <TouchableOpacity onPress={goRegister} style={styles.signupLink} accessibilityRole="button" accessibilityLabel="Sign up">
+              <Text style={styles.signupLinkText}>Sign up</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -243,8 +364,8 @@ export default function WelcomeScreen({ navigation }) {
             </Text>
 
             <View style={styles.heroActions}>
-              <GradientButton title="Explore jobs" onPress={goRegister} style={{ flex: 1 }} />
-              <Button title="Talk to us" variant="outline" onPress={goLogin} style={styles.heroBtn} />
+              <GradientButton title="Explore jobs" onPress={scrollToLatestJobs} style={{ flex: 1 }} />
+              <Button title="Talk to us" variant="outline" onPress={() => setShowContact(true)} style={styles.heroBtn} />
             </View>
 
             {/* Quick-filter chips (filter the Latest jobs list) */}
@@ -288,17 +409,41 @@ export default function WelcomeScreen({ navigation }) {
         </View>
 
         {/* Latest jobs — auto sliding, newest first */}
-        <View style={styles.rowHeader}>
-          <Text style={styles.sectionTitle}>Latest jobs</Text>
+        <View
+          style={styles.rowHeader}
+          onLayout={(e) => { latestJobsY.current = e.nativeEvent.layout.y; }}
+        >
+          <Animated.Text
+            style={[
+              styles.sectionTitle,
+              {
+                color: headingPulse.interpolate({ inputRange: [0, 1], outputRange: [colors.text, colors.primary] }),
+                transform: [{ scale: headingPulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.05] }) }],
+              },
+            ]}
+          >
+            Latest jobs
+          </Animated.Text>
           <TouchableOpacity onPress={goRegister}>
             <Text style={styles.seeAll}>See all</Text>
           </TouchableOpacity>
         </View>
         {loading ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator color={colors.primary} />
-            <Text style={styles.loadingText}>Loading fresh jobs…</Text>
-          </View>
+          // Shimmering placeholders (not a bare spinner) so the row keeps its
+          // shape while the newest jobs load. Horizontal, mirroring the marquee.
+          <ScrollView
+            horizontal
+            scrollEnabled={false}
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingTop: spacing.md }}
+            accessibilityLabel="Loading jobs"
+          >
+            {[0, 1, 2].map((i) => (
+              <View key={i} style={styles.jobSlide}>
+                <JobCardSkeleton />
+              </View>
+            ))}
+          </ScrollView>
         ) : filteredJobs.length > 0 ? (
           <View style={{ marginTop: spacing.md }}>
             <Marquee speed={55}>
@@ -309,6 +454,8 @@ export default function WelcomeScreen({ navigation }) {
               ))}
             </Marquee>
           </View>
+        ) : error ? (
+          <Text style={styles.noJobs}>Server is waking up — jobs will load in a few seconds. Pull to refresh.</Text>
         ) : (
           <Text style={styles.noJobs}>No jobs match this filter — try another.</Text>
         )}
@@ -324,36 +471,74 @@ export default function WelcomeScreen({ navigation }) {
           ))}
         </View>
 
-        {/* Companies working with us — auto marquee */}
-        {companies.length > 0 && (
-          <>
-            <Text style={styles.sectionTitle}>Companies working with us</Text>
-            <View style={{ marginTop: spacing.md }}>
-              <Marquee speed={45}>
-                {companies.map((c, i) => (
-                  <View key={`${c.name}-${i}`} style={styles.compChip}>
-                    <View style={styles.compLogo}>
-                      <Text style={styles.compLogoText}>{(c.name || "?").charAt(0).toUpperCase()}</Text>
-                    </View>
-                    <Text style={styles.compName} numberOfLines={1}>
-                      {c.name}
-                    </Text>
-                  </View>
-                ))}
-              </Marquee>
-            </View>
-          </>
-        )}
-
-        {/* Bottom CTA */}
-        <View style={styles.ctaCard}>
-          <Text style={styles.ctaTitle}>Ready to find your dream job?</Text>
-          <Text style={styles.ctaSub}>Create a free account and start applying in minutes.</Text>
-          <Button title={t("getStarted")} onPress={goRegister} style={{ marginTop: spacing.md }} />
-          <TouchableOpacity onPress={goLogin} style={{ marginTop: spacing.md }}>
-            <Text style={styles.ctaLogin}>{t("haveAccount")}</Text>
-          </TouchableOpacity>
+        {/* Trusted by — auto-scrolling logo carousel of hiring companies.
+            Always rendered: displayCompanies falls back to job companies / a
+            curated set, so the carousel never disappears on a cold API. */}
+        <Text style={styles.sectionTitle}>Trusted by leading companies</Text>
+        <Text style={styles.sectionSub}>Hundreds of verified employers are hiring on RecruitKR right now.</Text>
+        <View style={{ marginTop: spacing.md }}>
+          <Marquee speed={45}>
+            {displayCompanies.map((c, i) => (
+              <View key={`${c.name}-${i}`} style={styles.compChip}>
+                <View style={styles.compLogo}>
+                  <Text style={styles.compLogoText}>{(c.name || "?").charAt(0).toUpperCase()}</Text>
+                </View>
+                <Text style={styles.compName} numberOfLines={1}>
+                  {c.name}
+                </Text>
+                {isVerified(c) ? (
+                  <Ionicons name="checkmark-circle" size={15} color={colors.success} />
+                ) : null}
+              </View>
+            ))}
+          </Marquee>
         </View>
+
+        {/* Testimonials — social proof */}
+        <Testimonials />
+
+        {/* FAQ accordion */}
+        <FAQ />
+
+        {/* Bottom CTA — gradient card, fades + scales in on scroll */}
+        <Animated.View
+          onLayout={(e) => { ctaY.current = e.nativeEvent.layout.y; }}
+          style={[
+            styles.ctaWrap,
+            { opacity: ctaAnim, transform: [{ scale: ctaAnim.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] }) }] },
+          ]}
+        >
+          <LinearGradient colors={CTA_GRADIENT} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={styles.ctaCard}>
+            {/* decorative blobs + floating icons */}
+            <View style={[styles.ctaBlob, styles.ctaBlobA]} />
+            <View style={[styles.ctaBlob, styles.ctaBlobB]} />
+            <Ionicons name="briefcase" size={22} color="rgba(255,255,255,0.18)" style={styles.floatIcon1} />
+            <Ionicons name="checkmark-circle" size={26} color="rgba(255,255,255,0.16)" style={styles.floatIcon2} />
+            <Ionicons name="rocket" size={20} color="rgba(255,255,255,0.18)" style={styles.floatIcon3} />
+
+            <Text style={styles.ctaTitle}>Ready to find your dream job? 🚀</Text>
+            <Text style={styles.ctaSub}>Create a free account and start applying in minutes.</Text>
+
+            <CtaButton title={t("getStarted")} onPress={goRegister} styles={styles} />
+
+            <TouchableOpacity onPress={goLogin} style={{ marginTop: spacing.md }}>
+              <Text style={styles.ctaLogin}>{t("haveAccount")}</Text>
+            </TouchableOpacity>
+
+            {/* trust / social proof */}
+            <View style={styles.trustRow}>
+              <View style={styles.trustItem}>
+                <Ionicons name="star" size={14} color={colors.warning} />
+                <Text style={styles.trustText}>4.8/5 rated</Text>
+              </View>
+              <View style={styles.trustDivider} />
+              <View style={styles.trustItem}>
+                <Ionicons name="people" size={14} color="#FFFFFF" />
+                <Text style={styles.trustText}>10,000+ placements</Text>
+              </View>
+            </View>
+          </LinearGradient>
+        </Animated.View>
 
         {/* Footer */}
         <Footer onLinkPress={goRegister} />
@@ -361,6 +546,9 @@ export default function WelcomeScreen({ navigation }) {
 
       {/* Floating back-to-top */}
       <BackToTop visible={showTop} onPress={scrollToTop} />
+
+      {/* Contact sheet — opened by "Talk to us" */}
+      <ContactSheet visible={showContact} onClose={() => setShowContact(false)} />
     </SafeAreaView>
   );
 }
@@ -378,7 +566,7 @@ const makeStyles = (colors, isDark) =>
       paddingTop: spacing.sm,
       paddingBottom: spacing.md,
     },
-    logo: { width: 150, height: 44 },
+    logo: { width: 138, height: 40, flexShrink: 1 },
     topRight: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
     iconBtn: {
       width: 38,
@@ -388,13 +576,21 @@ const makeStyles = (colors, isDark) =>
       alignItems: "center",
       justifyContent: "center",
     },
+    // Log in is a quiet ghost link; Sign up is the primary filled pill next to
+    // it. Keeping Log in text-only saves the width the extra button needs so the
+    // header still fits on narrow screens.
     loginLink: {
+      paddingHorizontal: spacing.sm,
+      paddingVertical: 8,
+    },
+    loginLinkText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+    signupLink: {
       paddingHorizontal: spacing.md,
       paddingVertical: 8,
       borderRadius: radius.pill,
-      backgroundColor: colors.primaryLight,
+      backgroundColor: colors.primary,
     },
-    loginLinkText: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+    signupLinkText: { color: colors.white, fontWeight: "700", fontSize: 14 },
 
     hero: {
       paddingHorizontal: spacing.lg,
@@ -412,7 +608,9 @@ const makeStyles = (colors, isDark) =>
     },
     heroTitleAccent: { color: colors.accent },
     heroSub: { color: colors.textMuted, fontSize: 15, lineHeight: 21, marginTop: spacing.sm },
-    heroActions: { flexDirection: "row", gap: spacing.md, marginTop: spacing.lg },
+    // flexWrap lets the two CTAs stack instead of clipping when the row is too
+    // narrow to hold both button labels side by side.
+    heroActions: { flexDirection: "row", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.lg },
     heroBtn: { flex: 1 },
     noJobs: {
       color: colors.textMuted,
@@ -447,6 +645,13 @@ const makeStyles = (colors, isDark) =>
       fontWeight: "800",
       marginTop: spacing.xl,
       marginHorizontal: spacing.lg,
+    },
+    sectionSub: {
+      color: colors.textMuted,
+      fontSize: 13.5,
+      lineHeight: 19,
+      marginHorizontal: spacing.lg,
+      marginTop: 4,
     },
     hList: { paddingHorizontal: spacing.lg, gap: spacing.md, paddingTop: spacing.md },
 
@@ -508,20 +713,34 @@ const makeStyles = (colors, isDark) =>
     compLogoText: { color: colors.primary, fontWeight: "800", fontSize: 15 },
     compName: { color: colors.text, fontWeight: "700", fontSize: 14, maxWidth: 160 },
 
-    ctaCard: {
-      backgroundColor: colors.surface,
-      borderRadius: radius.xl,
-      borderWidth: 1,
-      borderColor: colors.border,
-      margin: spacing.lg,
-      marginTop: spacing.xxl,
-      padding: spacing.xl,
-      alignItems: "center",
-      ...shadow(isDark),
+    // Wrapper carries the drop shadow; the card clips its gradient + blobs.
+    ctaWrap: {
+      margin: spacing.lg, marginTop: spacing.xxl, borderRadius: 26,
+      shadowColor: "#3d6bae", shadowOffset: { width: 0, height: 16 },
+      shadowOpacity: 0.25, shadowRadius: 40, elevation: 10,
     },
-    ctaTitle: { color: colors.text, fontSize: 18, fontWeight: "800", textAlign: "center" },
-    ctaSub: { color: colors.textMuted, fontSize: 14, textAlign: "center", marginTop: spacing.xs },
-    ctaLogin: { color: colors.primary, fontWeight: "700", fontSize: 14 },
+    ctaCard: {
+      borderRadius: 26, paddingVertical: 52, paddingHorizontal: spacing.xl,
+      alignItems: "center", overflow: "hidden",
+    },
+    ctaBlob: { position: "absolute", borderRadius: 999, backgroundColor: "rgba(255,255,255,0.12)" },
+    ctaBlobA: { width: 180, height: 180, top: -70, right: -50 },
+    ctaBlobB: { width: 120, height: 120, bottom: -50, left: -30 },
+    floatIcon1: { position: "absolute", top: 22, left: 22 },
+    floatIcon2: { position: "absolute", top: 38, right: 28 },
+    floatIcon3: { position: "absolute", bottom: 26, right: 40 },
+    ctaTitle: { color: "#FFFFFF", fontSize: 24, fontWeight: "800", textAlign: "center", letterSpacing: -0.4 },
+    ctaSub: { color: "rgba(255,255,255,0.9)", fontSize: 14.5, textAlign: "center", marginTop: spacing.sm, lineHeight: 20 },
+    ctaBtn: {
+      backgroundColor: "#FFFFFF", height: 56, borderRadius: 30,
+      alignItems: "center", justifyContent: "center", paddingHorizontal: 40,
+    },
+    ctaBtnText: { color: colors.primary, fontWeight: "800", fontSize: 16 },
+    ctaLogin: { color: "#FFFFFF", fontWeight: "700", fontSize: 14, textDecorationLine: "underline" },
+    trustRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", flexWrap: "wrap", gap: spacing.md, marginTop: spacing.xl },
+    trustItem: { flexDirection: "row", alignItems: "center", gap: 5 },
+    trustText: { color: "#FFFFFF", fontSize: 12.5, fontWeight: "700" },
+    trustDivider: { width: 1, height: 16, backgroundColor: "rgba(255,255,255,0.4)" },
 
     footer: {
       backgroundColor: colors.primaryDark,

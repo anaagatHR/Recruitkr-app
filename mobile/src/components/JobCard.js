@@ -4,6 +4,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { radius, spacing, shadow } from "../theme/colors";
 
 const IS_WEB = Platform.OS === "web";
+import VerifiedBadge from "./VerifiedBadge";
+import { isVerified } from "../utils/verified";
 import { useSavedJobs } from "../context/SavedJobsContext";
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
@@ -35,6 +37,7 @@ function JobCard({ job, onPress, showSave = true, index = 0, flat = false }) {
   const { colors, isDark } = useTheme();
   const styles = useMemo(() => makeStyles(colors, isDark, flat), [colors, isDark, flat]);
   const salary = formatSalary(job.salaryMin, job.salaryMax);
+  const verified = isVerified(job);
 
   // Staggered entrance: fade + slide up, driven off mount only.
   // Skipped on web (JS-driven Animated there → warnings + main-thread work).
@@ -84,13 +87,19 @@ function JobCard({ job, onPress, showSave = true, index = 0, flat = false }) {
           </View>
           <View style={styles.titleWrap}>
             <Text style={styles.title} numberOfLines={1}>{job.title}</Text>
-            <Text style={styles.company} numberOfLines={1}>{job.company}</Text>
+            <View style={styles.companyRow}>
+              <Text style={styles.company} numberOfLines={1}>{job.company}</Text>
+              {verified ? <VerifiedBadge label="" style={styles.inlineBadge} /> : null}
+            </View>
           </View>
           <View style={styles.rightCol}>
             {showSave && saved ? (
               <TouchableOpacity
                 onPress={onToggleSave}
                 hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                accessibilityRole="button"
+                accessibilityState={{ selected: !!isSaved }}
+                accessibilityLabel={isSaved ? `Remove ${job.title} from saved jobs` : `Save ${job.title} for later`}
               >
                 <Ionicons
                   name={isSaved ? "bookmark" : "bookmark-outline"}
@@ -171,7 +180,9 @@ const makeStyles = (colors, isDark, flat) => StyleSheet.create({
   logoText: { color: colors.primary, fontWeight: "800", fontSize: 20 },
   titleWrap: { flex: 1, paddingRight: spacing.sm },
   title: { fontSize: 16, fontWeight: "800", color: colors.text },
-  company: { fontSize: 13, color: colors.textMuted, marginTop: 3 },
+  companyRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3, flexShrink: 1 },
+  company: { fontSize: 13, color: colors.textMuted, flexShrink: 1 },
+  inlineBadge: { paddingHorizontal: 4, paddingVertical: 2 },
   rightCol: { alignItems: "flex-end", gap: spacing.sm },
   salary: { fontSize: 14, fontWeight: "800", color: colors.accentDark },
 

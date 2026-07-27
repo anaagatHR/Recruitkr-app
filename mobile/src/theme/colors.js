@@ -14,8 +14,8 @@ export const lightColors = {
   border: "#E4E8EC",
 
   text: "#1A2330",
-  textMuted: "#6B7785",
-  textLight: "#9AA5B1",
+  textMuted: "#5A6675", // ~5.4:1 on white — passes WCAG AA for normal text
+  textLight: "#6F7A87", // darkened from #9AA5B1 (~2.3:1) to ~4.3:1 for readability
 
   success: "#1E8E3E",
   danger: "#D93025",

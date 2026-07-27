@@ -3,7 +3,10 @@ import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } fr
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { Loading, EmptyState, ErrorState } from "../../components/Common";
+import { EmptyState, ErrorState } from "../../components/Common";
+import VerifiedBadge from "../../components/VerifiedBadge";
+import CompanyCardSkeleton from "../../components/CompanyCardSkeleton";
+import { isVerified } from "../../utils/verified";
 import { companiesApi } from "../../api";
 import { useTheme } from "../../context/ThemeContext";
 import { spacing, radius } from "../../theme/colors";
@@ -40,7 +43,11 @@ export default function CompaniesScreen({ navigation }) {
       </View>
 
       {loading ? (
-        <Loading />
+        <View style={styles.list}>
+          {[0, 1, 2, 3, 4, 5].map((i) => (
+            <CompanyCardSkeleton key={i} />
+          ))}
+        </View>
       ) : (
         <FlatList
           data={companies}
@@ -57,7 +64,10 @@ export default function CompaniesScreen({ navigation }) {
                 <Text style={styles.logoText}>{(item.name || "?").charAt(0).toUpperCase()}</Text>
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={styles.name}>{item.name}</Text>
+                <View style={styles.nameRow}>
+                  <Text style={styles.name} numberOfLines={1}>{item.name}</Text>
+                  {isVerified(item) ? <VerifiedBadge label="" /> : null}
+                </View>
                 <Text style={styles.meta}>
                   {item.jobCount} open job{item.jobCount !== 1 ? "s" : ""}
                   {item.categories?.length ? ` • ${item.categories.slice(0, 2).join(", ")}` : ""}
@@ -95,6 +105,7 @@ const makeStyles = (colors) => StyleSheet.create({
     alignItems: "center", justifyContent: "center",
   },
   logoText: { color: colors.primary, fontWeight: "800", fontSize: 20 },
-  name: { fontSize: 16, fontWeight: "700", color: colors.text },
+  nameRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  name: { fontSize: 16, fontWeight: "700", color: colors.text, flexShrink: 1 },
   meta: { fontSize: 13, color: colors.textMuted, marginTop: 2 },
 });

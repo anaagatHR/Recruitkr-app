@@ -55,5 +55,5 @@ const makeStyles = (colors) =>
     },
     chipActive: { backgroundColor: colors.primary, borderColor: colors.primary },
     chipText: { color: colors.textMuted, fontWeight: "700", fontSize: 13 },
-    chipTextActive: { color: "#FFFFFF" },
+    chipTextActive: { color: colors.white },
   });
