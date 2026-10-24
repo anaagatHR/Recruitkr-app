@@ -9,6 +9,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { useToast } from "../../context/ToastContext";
 import { radius, spacing } from "../../theme/colors";
 import { tap } from "../../utils/haptics";
+import { PRIVACY_POLICY_URL } from "../../constants/links";
 
 /**
  * The footer is always dark, in both app themes — same idea as the resume
@@ -323,7 +324,7 @@ export default function Footer({ onLinkPress }) {
       <View style={[styles.bottomBar, !isWide && styles.bottomBarNarrow]}>
         <Text style={styles.copy}>© 2026 RecruitKR</Text>
         <View style={styles.legal}>
-          <Pressable onPress={onLinkPress} accessibilityRole="link">
+          <Pressable onPress={() => openUrl(PRIVACY_POLICY_URL)} accessibilityRole="link">
             {({ hovered, pressed }) => (
               <Text style={[styles.legalLink, (hovered || pressed) && styles.linkActive]}>
                 Privacy Policy

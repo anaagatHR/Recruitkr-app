@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import * as Sharing from "expo-sharing";
 import * as ImagePicker from "expo-image-picker";
 import Avatar from "../../components/Avatar";
+import AccountActions from "../../components/AccountActions";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../i18n/LanguageContext";
 import { useTheme } from "../../context/ThemeContext";
@@ -181,6 +182,8 @@ export default function ProfileScreen({ navigation }) {
           <Text style={styles.logoutText}>{t("logout")}</Text>
           <Ionicons name="chevron-forward" size={18} color={colors.white} style={{ opacity: 0.9 }} />
         </TouchableOpacity>
+
+        <AccountActions />
 
         <Text style={styles.version}>RecruitKR • v1.0.0</Text>
       </ScrollView>

@@ -1,5 +1,8 @@
 import jwt from "jsonwebtoken";
 import User from "../models/User.js";
+import Job from "../models/Job.js";
+import Application from "../models/Application.js";
+import Message from "../models/Message.js";
 
 function signToken(id) {
   return jwt.sign({ id }, process.env.JWT_SECRET, {
@@ -79,6 +82,32 @@ export async function updateMe(req, res) {
     });
     await req.user.save();
     res.json({ user: req.user });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+}
+
+// DELETE /api/auth/me
+// Permanently deletes the account and the data tied to it (Google Play requires
+// in-app account deletion). Deactivating is not enough — the rows are removed.
+export async function deleteMe(req, res) {
+  try {
+    const userId = req.user._id;
+
+    if (req.user.role === "employer") {
+      // Their job posts, and every application made to those posts.
+      await Application.deleteMany({ employer: userId });
+      await Job.deleteMany({ postedBy: userId });
+    } else {
+      await Application.deleteMany({ candidate: userId });
+    }
+
+    // Every chat thread the user took part in, on either side.
+    await Message.deleteMany({ $or: [{ candidate: userId }, { employer: userId }] });
+
+    await User.deleteOne({ _id: userId });
+
+    res.json({ message: "Account deleted" });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }

@@ -8,6 +8,7 @@ import * as ImagePicker from "expo-image-picker";
 import Input from "../../components/Input";
 import Button from "../../components/Button";
 import Avatar from "../../components/Avatar";
+import AccountActions from "../../components/AccountActions";
 import { useAuth } from "../../context/AuthContext";
 import { useLang } from "../../i18n/LanguageContext";
 import { authApi } from "../../api";
@@ -114,6 +115,7 @@ export default function EmployerProfileScreen() {
             <Text style={styles.logoutText}>{t("logout")}</Text>
             <Ionicons name="chevron-forward" size={18} color={colors.white} style={{ opacity: 0.9 }} />
           </TouchableOpacity>
+          <AccountActions />
           <Text style={styles.version}>RecruitKR • v1.0.0</Text>
         </ScrollView>
       </KeyboardAvoidingView>

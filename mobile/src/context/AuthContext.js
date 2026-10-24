@@ -45,6 +45,16 @@ export function AuthProvider({ children }) {
     setUser(null);
   }, []);
 
+  // Permanently deletes the account on the server, then wipes this user's
+  // on-device data (theme and language are device prefs, so they stay).
+  const deleteAccount = useCallback(async () => {
+    await authApi.deleteMe();
+    await AsyncStorage.multiRemove([
+      "savedJobs", "recentlyViewed", "jobAlerts", "resumeDraft", "notif_last_seen",
+    ]).catch(() => {});
+    await logout();
+  }, [logout]);
+
   const refreshUser = useCallback(async () => {
     const { user } = await authApi.me();
     setUser(user);
@@ -59,8 +69,8 @@ export function AuthProvider({ children }) {
   }, [logout]);
 
   const value = useMemo(
-    () => ({ user, loading, login, register, logout, refreshUser, setUser }),
-    [user, loading, login, register, logout, refreshUser]
+    () => ({ user, loading, login, register, logout, deleteAccount, refreshUser, setUser }),
+    [user, loading, login, register, logout, deleteAccount, refreshUser]
   );
 
   return (
