@@ -20,6 +20,7 @@ import { useNotifications } from "../../context/NotificationsContext";
 import { useRecentlyViewed } from "../../context/RecentlyViewedContext";
 import { useJobAlerts } from "../../context/JobAlertsContext";
 import { spacing, radius, shadow } from "../../theme/colors";
+import { PRIVACY_POLICY_URL } from "../../constants/links";
 
 const keyExtractor = (item) => item._id;
 
@@ -400,6 +401,9 @@ export default function JobListScreen({ navigation }) {
       </View>
 
       <Text style={styles.copyright}>© 2026 RecruitKR. All rights reserved.</Text>
+      <TouchableOpacity onPress={() => Linking.openURL(PRIVACY_POLICY_URL).catch(() => {})} accessibilityRole="link">
+        <Text style={styles.privacyLink}>Privacy Policy</Text>
+      </TouchableOpacity>
     </View>
   );
 
@@ -627,6 +631,10 @@ const makeStyles = (colors, isDark) => StyleSheet.create({
     alignItems: "center", justifyContent: "center", borderWidth: 1, borderColor: colors.border,
   },
   copyright: { textAlign: "center", color: colors.textLight, fontSize: 12, marginTop: spacing.lg },
+  privacyLink: {
+    textAlign: "center", color: colors.primary, fontSize: 12, fontWeight: "600",
+    textDecorationLine: "underline", paddingVertical: spacing.sm,
+  },
 
   retryBtn: {
     flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm,
