@@ -1,61 +1,99 @@
-import client from "./client";
+import { Platform } from "react-native";
+import http from "./client";
 
-// ---- Admin panel (Recruitkr-Business) public API ----
-// Second backend; currently mirrors applications. See ./business.js.
-export { businessApi, toApplyBody, BUSINESS_API_READY, BUSINESS_API_BASE_URL } from "./business";
+const data = (res) => res.data?.data;
 
-// ---- Auth ----
-export const authApi = {
-  register: (data) => client.post("/auth/register", data).then((r) => r.data),
-  login: (data) => client.post("/auth/login", data).then((r) => r.data),
-  me: () => client.get("/auth/me").then((r) => r.data),
-  updateMe: (data) => client.put("/auth/me", data).then((r) => r.data),
-  deleteMe: () => client.delete("/auth/me").then((r) => r.data),
+/** Multipart part for a picked file; web pickers hand back a real File. */
+function filePart(file) {
+  if (Platform.OS === "web" && file.file) return file.file;
+  return { uri: file.uri, name: file.name || "resume.pdf", type: file.mimeType || "application/pdf" };
+}
+
+export const auth = {
+  login: (email, password) =>
+    http.post("/api/auth/login", { email, password, role: "candidate" }).then(data),
+  register: ({ fullName, email, mobile, password }) =>
+    http.post("/api/auth/register/candidate", { fullName, email, mobile, password }).then(data),
+  forgotPassword: (email) => http.post("/api/auth/forgot-password", { email }),
+  logout: (refreshToken) => http.post("/api/auth/logout", { refreshToken }).catch(() => {}),
+  deleteAccount: (password) => http.delete("/api/v1/users/me", { data: password ? { password } : {} }),
 };
 
-// ---- Jobs ----
-export const jobsApi = {
-  list: (params) => client.get("/jobs", { params }).then((r) => r.data),
-  get: (id) => client.get(`/jobs/${id}`).then((r) => r.data),
-  create: (data) => client.post("/jobs", data).then((r) => r.data),
-  update: (id, data) => client.put(`/jobs/${id}`, data).then((r) => r.data),
-  remove: (id) => client.delete(`/jobs/${id}`).then((r) => r.data),
-  mine: () => client.get("/jobs/mine/list").then((r) => r.data),
+export const profile = {
+  me: () => http.get("/api/v1/users/candidate/me").then(data),
+  update: (patch) => http.patch("/api/v1/users/candidate/me", patch).then(data),
+  completion: () => http.get("/api/v1/users/candidate/profile-completion").then(data),
 };
 
-// ---- Applications ----
-export const applicationsApi = {
-  // data: { jobId, applicantName, applicantEmail, applicantPhone, referenceSource, referenceName }
-  apply: (data) => client.post("/applications", data).then((r) => r.data),
-  mine: () => client.get("/applications/mine").then((r) => r.data),
-  forJob: (jobId) => client.get(`/applications/job/${jobId}`).then((r) => r.data),
-  setStatus: (id, status) =>
-    client.put(`/applications/${id}/status`, { status }).then((r) => r.data),
+export const resume = {
+  /** The candidate's current resume, or null when they have none. */
+  mine: () =>
+    http
+      .get("/api/v1/resumes/mine")
+      .then(data)
+      .catch((e) => {
+        if (e.status === 404) return null;
+        throw e;
+      }),
+
+  /**
+   * Upload a PDF to storage, then attach it to the profile. Two calls, the same
+   * way the website does it; the old file is removed by the server.
+   */
+  async upload(file, onProgress) {
+    const form = new FormData();
+    form.append("folder", "resumes");
+    form.append("file", filePart(file));
+    const uploaded = await http
+      .post("/api/uploads/file", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+        onUploadProgress: (e) => e.total && onProgress?.(e.loaded / e.total),
+      })
+      .then((res) => res.data?.data || res.data);
+    await profile.update({
+      resumeType: "uploaded",
+      resumeUrl: uploaded.url,
+      resumeFileId: uploaded.fileId,
+      resumeFileName: file.name || uploaded.name || "Resume.pdf",
+    });
+    return uploaded;
+  },
 };
 
-// ---- Companies ----
-export const companiesApi = {
-  list: () => client.get("/companies").then((r) => r.data),
-  jobs: (name) => client.get(`/companies/${encodeURIComponent(name)}/jobs`).then((r) => r.data),
+export const jobs = {
+  list: ({ q = "", location = "", page = 1 } = {}) =>
+    http
+      .get("/api/v1/jobs", { params: { q: q || undefined, location: location || undefined, page, limit: 20 } })
+      .then((res) => ({ items: res.data?.data || [], meta: res.data?.meta || {} })),
+  get: (id) => http.get(`/api/v1/jobs/${id}`).then(data),
+  apply: (jobId, note, idempotencyKey) =>
+    http
+      .post(
+        "/api/v1/jobs/apply",
+        { jobId, ...(note ? { note } : {}), declarationAccepted: true },
+        { headers: { "Idempotency-Key": idempotencyKey || `${jobId}-${Date.now()}` } }
+      )
+      .then(data),
+  myApplications: () => http.get("/api/v1/jobs/applications/mine").then(data),
 };
 
-// ---- AI (Claude-powered; degrades gracefully if the server has no key) ----
-export const aiApi = {
-  status: () => client.get("/ai/status").then((r) => r.data),
-  recommend: () => client.get("/ai/recommend").then((r) => r.data),
-  match: (jobId) => client.get(`/ai/match/${jobId}`).then((r) => r.data),
-  parseResume: (text) => client.post("/ai/parse-resume", { text }).then((r) => r.data),
-  generateJob: (data) => client.post("/ai/generate-job", data).then((r) => r.data),
-  rankApplicants: (jobId) => client.get(`/ai/rank/${jobId}`).then((r) => r.data),
-  // messages: [{ role: "user"|"assistant", text }]
-  chat: (messages) => client.post("/ai/chat", { messages }).then((r) => r.data),
-};
-
-// ---- Messages (real 1-on-1 chat between candidate and employer) ----
-export const messagesApi = {
-  conversations: () => client.get("/messages/conversations").then((r) => r.data),
-  with: (userId) => client.get(`/messages/with/${userId}`).then((r) => r.data),
-  send: (toUserId, text, jobId) =>
-    client.post("/messages", { toUserId, text, jobId }).then((r) => r.data),
-  unreadCount: () => client.get("/messages/unread-count").then((r) => r.data),
+export const chat = {
+  /** The candidate's thread with the RecruitKr team (created on first open). */
+  teamThread: () => http.get("/api/v1/conversations/team").then(data),
+  messages: (conversationId) => http.get(`/api/v1/conversations/${conversationId}/messages`).then(data),
+  send: (conversationId, body) =>
+    http.post(`/api/v1/conversations/${conversationId}/messages`, { body }).then(data),
+  sendFile: (conversationId, file, body = "") => {
+    const form = new FormData();
+    if (body) form.append("body", body);
+    form.append("file", filePart(file));
+    return http
+      .post(`/api/v1/conversations/${conversationId}/messages`, form, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+      })
+      .then(data);
+  },
+  markRead: (conversationId) => http.post(`/api/v1/conversations/${conversationId}/read`).catch(() => {}),
 };
