@@ -1,148 +1,55 @@
-# RecruitKR — Mobile App + Backend
+# RecruitKr candidate app
 
-Professional recruitment app for **RecruitKR** (https://www.recruitkr.com).
-Candidates job dhundh sakte hain aur apply kar sakte hain; employers job post kar
-sakte hain aur applicants manage kar sakte hain.
+The Android app (and web build) job seekers use to find jobs, upload their resume,
+apply, and chat with RecruitKr recruiters. Built with React Native + Expo (SDK 54).
+
+## How it fits together
 
 ```
-RecruitKR/
-├── backend/    → Node.js + Express + MongoDB API
-└── mobile/     → React Native (Expo) Android app
+RecruitKr app ──► api.recruitkr.com (Recruitkr-Web/backend) ──► MongoDB recruitkr_os ◄── RecruitKr OS
 ```
 
----
+- The app uses the **same backend and accounts as recruitkr.com**. A candidate can log in
+  to either with the same email and password.
+- **Resumes** go to ImageKit (`/recruitkr/resumes`, copied to Google Drive) and are
+  attached to the candidate profile. Applying needs an uploaded resume.
+- **Applications** are created in `recruitkr_os.applications`, so the OS sees them at once.
+- **Messages**: every candidate has one thread with the RecruitKr team
+  (`GET /api/v1/conversations/team`). Recruiters answer from the OS Chat page,
+  section "Candidates". Replies arrive live over socket.io.
 
-## Features
+`backend/` is the old Node API (recruitkr-api on Render) used by app versions up to
+1.1.0. Version 1.2.0 no longer calls it; keep it running until every user has updated.
 
-**Candidate (Job Seeker)**
-- Sign up / Login (role: Job Seeker)
-- Jobs browse, search, aur category filter (IT, Healthcare, Banking, etc.)
-- Job ki full detail dekhna + **one-tap Apply**
-- "My Applications" — apply ki hui jobs ka status track (Applied / Shortlisted / Hired / Rejected)
-- Profile + skills + experience edit karna
+## Code map (`mobile/src`)
 
-**Employer (Company)**
-- Sign up / Login (role: Employer)
-- New job post karna (type, category, salary, requirements, skills)
-- Apne posted jobs + applicant count dekhna
-- Har job ke **applicants dekhna** aur status update karna (Shortlist / Hire / Reject)
-- Company profile manage karna
+| Folder | What |
+|---|---|
+| `api/` | `client.js` (axios, token refresh), `index.js` (every endpoint the app calls) |
+| `state/` | session (login, profile, resume, applications), i18n (English + Hindi), snackbar |
+| `ui/` | `theme.js` design tokens, `kit.js` shared components, `ResumeBox.js` |
+| `screens/` | `auth`, `jobs` (list, detail, apply sheet), `applied`, `chat`, `profile` |
+| `navigation/` | sign-in stack, resume step after sign-up, four tabs |
 
----
+Design rules: colours and sizes only from `ui/theme.js`; one green main action per
+screen; every list has loading, empty and error states; strings live in
+`state/i18n.js` as whole sentences in both languages.
 
-## Zaroori cheezein (Prerequisites)
+## Run
 
-1. **Node.js** (already installed ✅)
-2. **MongoDB** — do options:
-   - **Recommended: MongoDB Atlas (free cloud)** — kuch install nahi karna padta.
-     https://www.mongodb.com/atlas par free account banao, ek cluster banao,
-     "Connect" → "Drivers" se connection string copy karo.
-   - Ya local MongoDB install karke chalao.
-3. App phone par chalane ke liye: phone me **Expo Go** app (Play Store se) ya
-   ek **Android emulator**.
-
----
-
-## Step 1 — Backend chalao
-
-```bash
-cd backend
-npm install            # already done
-
-# .env file me apna MongoDB URI daalo:
-# .env.example ko .env me copy karo (already ek .env bana hua hai)
-# MONGO_URI me Atlas wala string paste karo, e.g.
-# MONGO_URI=mongodb+srv://user:pass@cluster.mongodb.net/recruitkr
-
-npm run seed           # demo jobs + demo logins database me daalega
-npm start              # API start hogi: http://localhost:5000
 ```
-
-Browser me `http://localhost:5000` kholo — `{"name":"RecruitKR API","status":"ok"}` dikhega = sab theek.
-
-**Demo logins (seed ke baad):**
-| Role      | Email                     | Password     |
-|-----------|---------------------------|--------------|
-| Candidate | candidate@recruitkr.com   | password123  |
-| Employer  | employer@recruitkr.com    | password123  |
-
----
-
-## Step 2 — App ko backend se connect karo
-
-File kholo: `mobile/src/api/client.js` aur `API_BASE_URL` set karo:
-
-- **Android emulator** par chala rahe ho → `http://10.0.2.2:5000/api` (default, kuch mat badlo)
-- **Real phone (Expo Go)** par → apne PC ka LAN IP daalo:
-  - Windows me `ipconfig` chalao → "IPv4 Address" dekho (e.g. `192.168.1.5`)
-  - `API_BASE_URL = "http://192.168.1.5:5000/api"`
-  - (Phone aur PC same Wi-Fi par hone chahiye.)
-
----
-
-## Step 3 — App chalao
-
-```bash
 cd mobile
-npm install            # already done
-npm start              # Expo dev server start hoga, ek QR code dikhega
+npm install
+npx expo start            # Expo Go on a phone
+npx expo start --web      # browser
+EXPO_PUBLIC_API_ORIGIN=http://localhost:5000 npx expo start   # against a local backend
 ```
 
-- **Phone par:** Expo Go app kholo → QR code scan karo.
-- **Emulator par:** terminal me `a` dabao (Android emulator pehle se chalu hona chahiye).
+## Release
 
-App khulne ke baad demo login se andar jao, ya naya account banao.
-
----
-
-## APK (installable file) kaise banaye
-
-Play Store / sideload ke liye real APK banane ke liye Expo ka cloud build (EAS) use hota hai:
-
-```bash
+```
 cd mobile
-npm install -g eas-cli
-eas login              # free Expo account chahiye
-eas build -p android --profile preview   # APK link milega download ke liye
+eas build --platform android --profile production   # versionCode auto-increments
 ```
-
-(EAS pehli baar config ke liye `eas.json` bana dega — bas Enter dabate raho.)
-
----
-
-## Backend API endpoints (reference)
-
-| Method | Endpoint                        | Kaam                                  |
-|--------|---------------------------------|---------------------------------------|
-| POST   | `/api/auth/register`            | Naya account                          |
-| POST   | `/api/auth/login`               | Login                                  |
-| GET    | `/api/auth/me`                  | Apni profile                          |
-| PUT    | `/api/auth/me`                  | Profile update                        |
-| GET    | `/api/jobs`                     | Jobs list (search/category filter)    |
-| GET    | `/api/jobs/:id`                 | Ek job ki detail                      |
-| POST   | `/api/jobs`                     | Job post (employer)                   |
-| DELETE | `/api/jobs/:id`                 | Job delete (employer)                 |
-| GET    | `/api/jobs/mine/list`           | Employer ki jobs + applicant count    |
-| POST   | `/api/applications`             | Job par apply (candidate)             |
-| GET    | `/api/applications/mine`        | Candidate ki applications             |
-| GET    | `/api/applications/job/:jobId`  | Job ke applicants (employer)          |
-| PUT    | `/api/applications/:id/status`  | Applicant status (employer)           |
-
----
-
-## Tech Stack
-
-- **App:** React Native (Expo SDK 51), React Navigation
-- **Backend:** Node.js, Express, MongoDB (Mongoose)
-- **Auth:** JWT (token-based), bcrypt password hashing
-
----
-
-## Aage kya add kar sakte hain (future)
-
-- Resume / document upload (file storage)
-- Push notifications (naya applicant / status change)
-- Hindi language toggle (website jaisa bilingual)
-- Saved / bookmarked jobs
-- In-app chat (candidate ↔ recruiter)
-```
+Upload the `.aab` in Play Console. Version 1.2.0 needs the backend changes from
+Recruitkr-Web branch `feat/app-team-chat` deployed first (team chat, account deletion).

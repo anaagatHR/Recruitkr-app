@@ -1,98 +1,126 @@
 import axios from "axios";
-import { Platform } from "react-native";
 import Constants from "expo-constants";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 
 /**
- * Backend address.
+ * The app talks to the same backend as recruitkr.com (api.recruitkr.com). That
+ * backend shares its database with RecruitKr OS, so a resume uploaded or a
+ * message sent here is what the recruiters see.
  *
- * 1) Built APK / production: "extra.apiUrl" in app.json is your DEPLOYED backend
- *    (e.g. https://recruitkr-api.onrender.com/api). When present it always wins.
- *
- * 2) Local development fallback per platform:
- *    - Web preview (browser):   http://localhost:5000/api
- *    - Android emulator:        http://10.0.2.2:5000/api
- *    To test on a real phone in Expo Go against a LOCAL backend, set
- *    EXPO_PUBLIC_API_URL (see .env) to http://<your-PC-LAN-IP>:5000/api.
+ * Base URL: app.json extra.apiOrigin, overridable with EXPO_PUBLIC_API_ORIGIN
+ * for local testing. Routes live under /api/v1, except auth and uploads.
  */
-const configuredUrl =
-  Constants.expoConfig?.extra?.apiUrl || process.env.EXPO_PUBLIC_API_URL;
+export const API_ORIGIN = (
+  process.env.EXPO_PUBLIC_API_ORIGIN ||
+  Constants.expoConfig?.extra?.apiOrigin ||
+  "https://api.recruitkr.com"
+).replace(/\/$/, "");
 
-export const API_BASE_URL =
-  configuredUrl && configuredUrl.length > 0
-    ? configuredUrl
-    : Platform.OS === "web"
-    ? "http://localhost:5000/api"
-    : "http://10.0.2.2:5000/api";
+const TOKENS_KEY = "rk.tokens";
 
-const client = axios.create({
-  baseURL: API_BASE_URL,
-  // 60s: a free Render server may "sleep" and take ~30-50s to wake on the first
-  // request after inactivity. A short timeout would wrongly show an error.
-  timeout: 60000,
-});
+let tokens = null; // { accessToken, refreshToken }
+let tokensLoaded = false;
+let onSessionExpired = null;
 
-/* ---- Token cache (avoids an AsyncStorage disk read on every request) ---- */
-let tokenCache = null;
-let tokenLoaded = false;
-
-export async function setToken(token) {
-  tokenCache = token || null;
-  tokenLoaded = true;
-  if (token) await AsyncStorage.setItem("token", token);
-  else await AsyncStorage.removeItem("token");
-}
-
-async function getToken() {
-  if (!tokenLoaded) {
-    tokenCache = await AsyncStorage.getItem("token");
-    tokenLoaded = true;
+export async function loadTokens() {
+  if (!tokensLoaded) {
+    try {
+      tokens = JSON.parse((await AsyncStorage.getItem(TOKENS_KEY)) || "null");
+    } catch {
+      tokens = null;
+    }
+    tokensLoaded = true;
   }
-  return tokenCache;
+  return tokens;
 }
 
-/* ---- 401 handler: set by AuthContext so an expired token logs the user out --- */
-let onUnauthorized = null;
-export function setUnauthorizedHandler(fn) {
-  onUnauthorized = fn;
+export async function saveTokens(next) {
+  tokens = next && next.accessToken ? { accessToken: next.accessToken, refreshToken: next.refreshToken } : null;
+  tokensLoaded = true;
+  if (tokens) await AsyncStorage.setItem(TOKENS_KEY, JSON.stringify(tokens));
+  else await AsyncStorage.removeItem(TOKENS_KEY);
 }
 
-// Attach the saved token to every request (from the in-memory cache).
-client.interceptors.request.use(async (config) => {
-  const token = await getToken();
-  if (token) config.headers.Authorization = `Bearer ${token}`;
+export function getAccessToken() {
+  return tokens?.accessToken || null;
+}
+
+export function setSessionExpiredHandler(fn) {
+  onSessionExpired = fn;
+}
+
+const http = axios.create({ baseURL: API_ORIGIN, timeout: 30000 });
+
+http.interceptors.request.use(async (config) => {
+  await loadTokens();
+  if (tokens?.accessToken) config.headers.Authorization = `Bearer ${tokens.accessToken}`;
   return config;
 });
 
-// Normalise errors + handle session expiry.
-client.interceptors.response.use(
+// One refresh at a time; parallel 401s wait for the same promise.
+let refreshing = null;
+async function refreshTokens() {
+  if (!tokens?.refreshToken) throw new Error("no refresh token");
+  if (!refreshing) {
+    refreshing = axios
+      .post(`${API_ORIGIN}/api/auth/refresh`, { refreshToken: tokens.refreshToken }, { timeout: 20000 })
+      .then((res) => saveTokens(res.data?.data))
+      .finally(() => {
+        refreshing = null;
+      });
+  }
+  return refreshing;
+}
+
+/** Turn any failure into an Error with a message a person can act on. */
+export class ApiError extends Error {
+  constructor(message, { status, code, data } = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.data = data;
+  }
+}
+
+http.interceptors.response.use(
   (res) => res,
-  (error) => {
+  async (error) => {
+    const original = error.config || {};
     const status = error.response?.status;
+    const isAuthCall = String(original.url || "").includes("/api/auth/");
 
-    // Expired / invalid token → drop the session (AuthContext returns to login).
-    if (status === 401 && onUnauthorized) {
-      tokenCache = null;
-      onUnauthorized();
+    if (status === 401 && !original._retried && !isAuthCall && tokens?.refreshToken) {
+      original._retried = true;
+      try {
+        await refreshTokens();
+        original.headers = { ...(original.headers || {}), Authorization: `Bearer ${tokens.accessToken}` };
+        return http(original);
+      } catch {
+        await saveTokens(null);
+        onSessionExpired?.();
+      }
+    } else if (status === 401 && !isAuthCall) {
+      await saveTokens(null);
+      onSessionExpired?.();
     }
 
-    // Timeout / no network: usually the free server is waking up.
-    if (error.code === "ECONNABORTED" || error.message === "Network Error") {
-      const e = new Error(
-        "Server is waking up — please wait a few seconds and try again."
+    if (!error.response) {
+      return Promise.reject(
+        new ApiError("No connection. Check your internet and try again.", { code: "NETWORK" })
       );
-      e.isNetwork = true;
-      return Promise.reject(e);
     }
-
-    const message =
-      error.response?.data?.message ||
-      error.message ||
-      "Something went wrong. Please try again.";
-    const e = new Error(message);
-    e.status = status;
-    return Promise.reject(e);
+    const body = error.response.data || {};
+    // Validation errors carry per-field issues in `details`; the first one is
+    // more useful than the generic "check the highlighted details".
+    const firstIssue = Array.isArray(body.details) ? body.details[0]?.message : null;
+    return Promise.reject(
+      new ApiError(firstIssue || body.message || "Something went wrong. Please try again.", {
+        status,
+        code: body.code,
+        data: body.data,
+      })
+    );
   }
 );
 
-export default client;
+export default http;

@@ -3,7 +3,7 @@
     "name": "RecruitKR",
     "slug": "recruitkr",
     "owner": "recruitkr.com",
-    "version": "1.1.0",
+    "version": "1.2.0",
     "orientation": "portrait",
     "icon": "./src/assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -17,37 +17,22 @@
     ],
     "android": {
       "package": "com.recruitkr.app",
-      "permissions": [
-        "POST_NOTIFICATIONS"
-      ],
+      "permissions": [],
       "adaptiveIcon": {
         "foregroundImage": "./src/assets/adaptive-icon.png",
         "backgroundColor": "#FFFFFF"
       }
     },
     "web": {
-      "favicon": "./src/assets/icon.png"
+      "favicon": "./src/assets/icon.png",
+      "name": "RecruitKr"
     },
     "plugins": [
-      "expo-font",
-      [
-        "expo-notifications",
-        {
-          "icon": "./src/assets/icon.png",
-          "color": "#274B7F"
-        }
-      ]
+      "expo-font"
     ],
     "extra": {
-      "//": "Deployed backend URL (Render). Used by the built APK.",
-      "apiUrl": "https://recruitkr-api.onrender.com/api",
-      "//businessApiUrl": "Admin panel (Recruitkr-Business) public API. Applications are mirrored here. Override locally with EXPO_PUBLIC_BUSINESS_API_URL; leave empty to disable mirroring.",
-      "businessApiUrl": "https://recruitkr-business.onrender.com/api/public",
-      "cloudinary": {
-        "//": "Profile photo upload. cloudName + an UNSIGNED upload preset. Not secrets.",
-        "cloudName": "j7rkqnw6",
-        "uploadPreset": "ml_default"
-      },
+      "//": "Backend shared with recruitkr.com and RecruitKr OS. Override with EXPO_PUBLIC_API_ORIGIN for local testing.",
+      "apiOrigin": "https://api.recruitkr.com",
       "eas": {
         "projectId": "a3e2e09d-bae2-4b0f-bfd9-184489a1a249"
       }
