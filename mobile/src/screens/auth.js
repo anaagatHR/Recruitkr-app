@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Image, Linking, Pressable, StyleSheet, View } from "react-native";
+import { Image, Linking, Platform, Pressable, StyleSheet, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { auth } from "../api";
 import { useSession } from "../state/session";
@@ -55,6 +55,43 @@ export function WelcomeScreen({ navigation }) {
         ))}
       </View>
     </Screen>
+  );
+}
+
+/** "or" + Continue with Google. Not on web: the recruitkr:// redirect only reaches the installed app. */
+function GoogleSignIn() {
+  const { t } = useT();
+  const { loginWithGoogle } = useSession();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const running = useRef(false);
+  if (Platform.OS === "web") return null;
+
+  async function start() {
+    if (running.current) return;
+    running.current = true;
+    setBusy(true);
+    setError("");
+    try {
+      await loginWithGoogle();
+    } catch (e) {
+      setError(e.oauth === "role_client" ? t("auth.googleEmployer") : e.oauth ? t("auth.googleFailed") : e.message);
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <View style={styles.or}>
+        <View style={styles.orLine} />
+        <T v="caption" style={{ marginHorizontal: space.md }}>{t("auth.or")}</T>
+        <View style={styles.orLine} />
+      </View>
+      <Button title={t("auth.google")} kind="secondary" icon="logo-google" onPress={start} loading={busy} />
+      {error ? <T v="bodySmall" style={[styles.error, { marginTop: space.sm }]} accessibilityLiveRegion="polite">{error}</T> : null}
+    </>
   );
 }
 
@@ -125,6 +162,7 @@ export function LoginScreen({ navigation }) {
       {error ? <T v="bodySmall" style={styles.error} accessibilityLiveRegion="polite">{error}</T> : null}
       {notice ? <T v="bodySmall" style={styles.notice}>{notice}</T> : null}
       <Button title={t("auth.forgot")} kind="quiet" small onPress={forgot} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} />
+      <GoogleSignIn />
       <Gap h={space.lg} />
       <Button title={t("auth.noAccount")} kind="quiet" small onPress={() => navigation.replace("Register")} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} />
     </Screen>
@@ -217,6 +255,7 @@ export function RegisterScreen({ navigation }) {
       <Pressable onPress={() => Linking.openURL(PRIVACY_URL)} accessibilityRole="link">
         <T v="caption">{t("auth.terms")}</T>
       </Pressable>
+      <GoogleSignIn />
       <Gap h={space.lg} />
       <Button title={t("auth.haveAccount")} kind="quiet" small onPress={() => navigation.replace("Login")} style={{ alignSelf: "flex-start", paddingHorizontal: 0 }} />
     </Screen>
@@ -254,4 +293,6 @@ const styles = StyleSheet.create({
   point: { flexDirection: "row", alignItems: "center", paddingVertical: space.sm },
   error: { color: color.danger, marginBottom: space.md },
   notice: { color: color.primary, marginBottom: space.md },
+  or: { flexDirection: "row", alignItems: "center", marginVertical: space.lg },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: color.border },
 });
