@@ -3,7 +3,7 @@
     "name": "RecruitKR",
     "slug": "recruitkr",
     "owner": "recruitkr.com",
-    "version": "1.3.0",
+    "version": "1.3.1",
     "scheme": "recruitkr",
     "orientation": "portrait",
     "icon": "./src/assets/icon.png",

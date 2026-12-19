@@ -15,6 +15,7 @@ const en = {
   "welcome.point3": "Chat with a RecruitKr recruiter",
   "welcome.create": "Create account",
   "welcome.login": "I already have an account",
+  "welcome.teamLogs": "Team Logs",
 
   "auth.loginTitle": "Log in",
   "auth.loginBody": "Use the email and password you use on recruitkr.com.",
@@ -221,6 +222,7 @@ const hi = {
   "welcome.point3": "RecruitKr रिक्रूटर से चैट करें",
   "welcome.create": "अकाउंट बनाएँ",
   "welcome.login": "मेरा अकाउंट पहले से है",
+  "welcome.teamLogs": "टीम लॉग्स",
 
   "auth.loginTitle": "लॉग इन करें",
   "auth.loginBody": "वही ईमेल और पासवर्ड डालें जो आप recruitkr.com पर इस्तेमाल करते हैं।",

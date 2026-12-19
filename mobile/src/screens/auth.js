@@ -6,10 +6,17 @@ import { useSession } from "../state/session";
 import { useT } from "../state/i18n";
 import { Button, Field, Gap, Screen, T, TopBar } from "../ui/kit";
 import ResumeBox from "../ui/ResumeBox";
-import { color, space } from "../ui/theme";
+import { color, hit, space } from "../ui/theme";
 
 export const PRIVACY_URL = "https://www.recruitkr.com/privacy-policy";
+export const OS_URL = "https://recruitkr-business-os.vercel.app";
 const logo = require("../assets/logo.png");
+
+/** Staff link: the RecruitKr OS app (scheme rkos) if installed, else the OS in the browser. */
+function openTeamLogs() {
+  if (Platform.OS === "web") return Linking.openURL(OS_URL);
+  Linking.openURL("rkos://").catch(() => Linking.openURL(OS_URL).catch(() => {}));
+}
 
 function LangSwitch() {
   const { t, toggle } = useT();
@@ -35,6 +42,9 @@ export function WelcomeScreen({ navigation }) {
           <Button title={t("welcome.create")} onPress={() => navigation.navigate("Register")} />
           <Gap h={space.sm} />
           <Button title={t("welcome.login")} kind="quiet" onPress={() => navigation.navigate("Login")} />
+          <Pressable onPress={openTeamLogs} accessibilityRole="link" style={styles.teamLogs}>
+            <T v="caption">{t("welcome.teamLogs")}</T>
+          </Pressable>
         </>
       }
     >
@@ -291,6 +301,7 @@ const styles = StyleSheet.create({
   logo: { width: 150, height: 44 },
   lang: { flexDirection: "row", alignItems: "center", minHeight: 48, paddingHorizontal: space.sm },
   point: { flexDirection: "row", alignItems: "center", paddingVertical: space.sm },
+  teamLogs: { alignSelf: "center", minHeight: hit, justifyContent: "center", paddingHorizontal: space.md },
   error: { color: color.danger, marginBottom: space.md },
   notice: { color: color.primary, marginBottom: space.md },
   or: { flexDirection: "row", alignItems: "center", marginVertical: space.lg },
