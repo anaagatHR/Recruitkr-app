@@ -12,6 +12,7 @@ function filePart(file) {
 export const auth = {
   login: (email, password) =>
     http.post("/api/auth/login", { email, password, role: "candidate" }).then(data),
+  googleExchange: (code, verifier) => http.post("/api/auth/oauth/exchange", { code, verifier }).then(data),
   register: ({ fullName, email, mobile, password }) =>
     http.post("/api/auth/register/candidate", { fullName, email, mobile, password }).then(data),
   forgotPassword: (email) => http.post("/api/auth/forgot-password", { email }),

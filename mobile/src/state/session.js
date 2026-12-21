@@ -1,6 +1,8 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import * as Crypto from "expo-crypto";
+import * as WebBrowser from "expo-web-browser";
 import { auth, jobs, profile as profileApi, resume as resumeApi } from "../api";
-import { loadTokens, saveTokens, setSessionExpiredHandler } from "../api/client";
+import { API_ORIGIN, loadTokens, saveTokens, setSessionExpiredHandler } from "../api/client";
 import { connectSocket, disconnectSocket, onLive } from "../lib/socket";
 
 /**
@@ -63,9 +65,8 @@ export function SessionProvider({ children }) {
     return onLive("application-updated", () => refreshApplications().catch(() => {}));
   }, [status, refreshApplications]);
 
-  const login = useCallback(
-    async (email, password) => {
-      const res = await auth.login(email.trim().toLowerCase(), password);
+  const signIn = useCallback(
+    async (res) => {
       if (res?.user?.role && res.user.role !== "candidate") {
         throw new Error("This app is for job seekers. Employers can log in at recruitkr.com.");
       }
@@ -75,6 +76,36 @@ export function SessionProvider({ children }) {
     },
     [enter]
   );
+
+  const login = useCallback(
+    async (email, password) => signIn(await auth.login(email.trim().toLowerCase(), password)),
+    [signIn]
+  );
+
+  /**
+   * Google sign-in through the backend (PKCE-style): the browser gets only the
+   * challenge, the backend hands back a one-time code, and the code plus the
+   * verifier are swapped for tokens. Throws an Error with `.oauth` = the
+   * backend's reason; returns quietly when the person closes the browser.
+   */
+  const loginWithGoogle = useCallback(async () => {
+    const verifier = Array.from(Crypto.getRandomBytes(32), (b) => b.toString(16).padStart(2, "0")).join("");
+    const challenge = (await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, verifier)).toLowerCase();
+    const result = await WebBrowser.openAuthSessionAsync(
+      `${API_ORIGIN}/api/auth/google?app=1&challenge=${challenge}`,
+      "recruitkr://oauth"
+    );
+    if (result.type !== "success") return;
+    // RN's URL.searchParams is unreliable, so read the query by hand.
+    const param = (name) => {
+      const m = result.url.match(new RegExp(`[?&]${name}=([^&#]*)`));
+      return m ? decodeURIComponent(m[1]) : "";
+    };
+    const reason = param("error") || (param("code") ? "" : "failed");
+    if (reason === "cancelled") return;
+    if (reason) throw Object.assign(new Error(reason), { oauth: reason });
+    await signIn(await auth.googleExchange(param("code"), verifier));
+  }, [signIn]);
 
   const register = useCallback(
     async (form) => {
@@ -130,6 +161,7 @@ export function SessionProvider({ children }) {
     isNewAccount,
     finishOnboarding: () => setIsNewAccount(false),
     login,
+    loginWithGoogle,
     register,
     logout,
     deleteAccount,
